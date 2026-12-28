@@ -130,7 +130,35 @@ test('statistics count what the filters match, per period, and link back to the 
   await expect(page.locator('#railBox')).toBeVisible();
 });
 
-test('stories open from the footer, a link and the card, in both languages', async ({ page, feed }) => {
+async function followCardLinkAndGoBack(page, path) {
+  // The static test server doesn't run the Worker that serves permanent pages.
+  await page.route(path, (route) => route.fulfill({ contentType: 'text/html', body: '<title>Earthquake</title>' }));
+  const link = page.locator('#tip .story');
+  await expect(link).toHaveAttribute('href', path);
+  await link.click();
+  await expect(page).toHaveURL(path);
+  await page.goBack();
+  await expect(page.locator('#tip')).toBeVisible();
+  await expect(page.locator('#story')).toBeHidden();
+}
+
+test('a seismograph wave opens a card and Details links to its permanent page', async ({ page, feed, isMobile }) => {
+  await page.goto('/#m=3');
+  await expect(page.locator('#latest')).toContainText('Newest earthquake');
+  const position = await page.evaluate(async () => {
+    const { posOf, vTop } = await import('/js/drum.js');
+    const { E } = await import('/js/store.js');
+    return posOf(E.findIndex((e) => e.id === '20261110-0000'), vTop());
+  });
+  const canvas = page.locator('#drumCanvas');
+  if (isMobile) await canvas.tap({ position }); else await canvas.click({ position });
+  await expect(page.locator('#tip .story')).toHaveText('Details');
+  await followCardLinkAndGoBack(page, '/en/sismo/20261110-0000');
+  await expect(page).toHaveURL('/#m=3&q=20261110-0000');
+  await expect(page.locator('#tip .where')).toHaveText('Newest earthquake');
+});
+
+test('stories open from the footer and shared links, and the map card links to the Portuguese page', async ({ page, feed }) => {
   await page.goto('/');
   await expect(page.locator('#inview')).toContainText('in view');
   await page.locator('#catalogue summary').click();
@@ -158,11 +186,10 @@ test('stories open from the footer, a link and the card, in both languages', asy
   await expect(page).not.toHaveURL(/page=/);
 
   await page.locator('#lang').click();
-  await page.locator('#tip .story').click();
-  await expect(story.locator('h2')).toHaveText('Sismo de 28 de fevereiro de 1969');
-  await page.keyboard.press('Escape');
-  await expect(story).toBeHidden();
-  await expect(page.locator('#tip')).toBeVisible(); // closing the story keeps the selection
+  await expect(page.locator('#tip .story')).toHaveText('Ler a história');
+  await followCardLinkAndGoBack(page, '/sismo/19690228-c63c');
+  await expect(page).toHaveURL(/#v=map&from=.*&to=.*&q=19690228-c63c$/);
+  await expect(page.locator('#tip .mag')).toContainText('7,8');
 });
 
 test('every earthquake has a page with its details and the earthquakes around it', async ({ page, feed }) => {
@@ -182,11 +209,12 @@ test('every earthquake has a page with its details and the earthquakes around it
   await expect(page).not.toHaveURL(/page=/);
 
   // the card of any earthquake leads to its page
-  await page.goto('/#v=list&q=19690228-2222');
+  await page.goto('/#v=list&m=4&t=1969-02-28T04:00:00');
+  await page.locator('#rows tr[data-e]').filter({ hasText: 'Later earthquake' }).click();
   await expect(page.locator('#tip .story')).toHaveText('Details');
-  await expect(page.locator('#tip .story')).toHaveAttribute('href', '/en/sismo/19690228-2222'); // the permanent page
-  await page.locator('#tip .story').click();
-  await expect(dialog.locator('h2')).toHaveText('Later earthquake');
+  await followCardLinkAndGoBack(page, '/en/sismo/19690228-2222');
+  await expect(page).toHaveURL('/#v=list&m=4&q=19690228-2222');
+  await expect(page.locator('#rows tr.on')).toContainText('Later earthquake');
 });
 
 test('near a place keeps only the earthquakes around a town, in links and across reloads', async ({ page, feed }) => {

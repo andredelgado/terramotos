@@ -37,7 +37,7 @@ export function viewHash(fixedMap = false) {
   if (pageOpen) p.push('page=' + pageOpen);
   return p.length ? '#' + p.join('&') : '';
 }
-function syncHash() {
+export function syncHash() {
   clearTimeout(hashTimer);
   if (!S.booted) return;
   const h = viewHash();
