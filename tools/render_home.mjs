@@ -46,7 +46,8 @@ function render(lang) {
     .replace(/<a class="icon" id="lang"[^>]*>[^<]*<\/a>/, '<a class="icon" id="lang" href="' + (pt ? '/en/' : '/') + '" lang="' + alt + '" hreflang="' + alt + '" aria-label="' + L.other + ' · ' + L.aLang + '">' + L.other + '</a>')
     .replace('<span id="count"></span>', '<span id="count">' + data.total.toLocaleString(L.loc) + '</span>')
     .replace('<!-- latest-event -->', () => '<a class="latest" href="' + link(latest) + '"><span class="k">' + L.latest + '</span> ' + facts(latest) + '</a>')
-    .replace('<!-- today-link -->', () => '<a href="' + data.today[lang][0] + '">' + (pt ? 'Sismos hoje' : 'Today') + '</a> · ')
+    .replace('<!-- today-link -->', () => '<a href="' + data.today[lang][0] + '">' + (pt ? 'Sismos hoje' : 'Today') + '</a> · ' +
+      '<a href="' + data.places[lang][0] + '">' + (pt ? 'Por local' : 'Places') + '</a> · ')
     .replace('<!-- year-archive -->', () => data.navigation[lang])
     .replace('<!-- recent-events -->', () => '<section><h2>' + (pt ? 'Sismos recentes' : 'Recent earthquakes') + '</h2><ul class="recent">' + recent + '</ul></section>')
     .replace('<!-- historical-stories -->', () => data.stories.map(e => '<li><a href="' + link(e) + '">' + esc((e[lang] || e.pt || e.en).title) + '</a></li>').join(''))

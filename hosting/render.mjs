@@ -54,14 +54,21 @@ export function renderEvent({ event: ev, nearby, story, storyHTML, lang, siteURL
   const source = sourceLink(ev.k || ''), iso = (t) => new Date(t * 1000).toISOString();
   const fact = [region, ev.d == null ? null : L.deep(number(ev.d)), `${number(ev.lat, 2)}°, ${number(ev.lon, 2)}°`].filter(Boolean).join(' · ');
   const nearbyHTML = nearby.events.map((e) => `<li><a href="${eventPath(e.id, lang)}"><b>${esc(magnitude(e))}</b> · ${esc(date(e.t))} · ${time(e.t).slice(0, 5)} UTC<span>${esc(translatedPlace(e.place, lang) || [L.r0, L.r1, L.r2][e.r])}</span></a></li>`).join('');
-  const body = `<p class="meta">${esc(region)} · <time datetime="${iso(ev.t)}">${esc(date(ev.t))}, ${time(ev.t)} UTC</time></p><h1>${esc(title)}</h1>
+  const pt = lang === 'pt';
+  const area = (pt ? ['/sismos/continente/', '/sismos/acores/', '/sismos/madeira/']
+    : ['/en/earthquakes/mainland/', '/en/earthquakes/azores/', '/en/earthquakes/madeira/'])[ev.r];
+  const guides = `<nav><a href="${pt ? '/sismos/hoje/' : '/en/earthquakes/today/'}">${pt ? 'Sismos hoje' : 'Earthquakes today'}</a>
+<a href="${pt ? '/guia/escala-de-richter/' : '/en/guide/richter-scale/'}">${pt ? 'Magnitude e intensidade' : 'Magnitude and intensity'}</a>
+${story ? `<a href="${pt ? '/historia/' : '/en/history/'}">${pt ? 'Terramotos históricos' : 'Historic earthquakes'}</a>` : ''}</nav>`;
+  const body = `<p class="meta"><a href="${area}">${esc(region)}</a> · <time datetime="${iso(ev.t)}">${esc(date(ev.t))}, ${time(ev.t)} UTC</time></p><h1>${esc(title)}</h1>
 <p class="magnitude">${esc(magnitude(ev))}${ev.m != null && ev.mt ? ` <small>${esc(ev.mt)}</small>` : ''}</p>
-${storyHTML || ''}${locatorSVG(ev, L.aMap)}<div class="facts"><p>${esc(place)}</p><p>${esc(fact)}</p>
+${(storyHTML || '').replaceAll('<h3>', '<h2>').replaceAll('</h3>', '</h2>')}${locatorSVG(ev, L.aMap)}<div class="facts"><p>${esc(place)}</p><p>${esc(fact)}</p>
+${ev.mw != null && (ev.mw !== ev.m || !/^mw$/i.test(ev.mt)) ? `<p>${pt ? 'Magnitude de momento' : 'Moment magnitude'} · Mw ${number(ev.mw, 2)}</p>` : ''}
 ${ev.inten || ev.felt ? `<p>${esc(ev.inten ? L.feltI(ev.inten) : L.felt)}</p>` : ''}
 ${ev.m != null && ev.au ? `<p>${esc(L.magBy(agencyName(ev.au)))}</p>` : ''}<p>${L.source} ${esc(sources)}</p></div>
 <nav class="links"><a href="${lang === 'pt' ? '/' : '/en/'}#s=1d&q=${ev.id}">${L.onDrum}</a><a href="${lang === 'pt' ? '/' : '/en/'}#v=map&from=${iso(ev.t - 86400)}&to=${iso(ev.t + 30 * 86400)}&q=${ev.id}">${L.onMap}</a><a href="${lang === 'pt' ? '/' : '/en/'}#v=list&q=${ev.id}">${L.onList}</a><a href="${lang === 'pt' ? '/arquivo/' : '/en/archive/'}${iso(ev.t).slice(0, 4)}/">${lang === 'pt' ? 'Arquivo' : 'Archive'} · ${iso(ev.t).slice(0, 4)}</a><a href="${esc(source[0])}" rel="noopener">${esc(source[1])} ↗</a></nav>
 <h2>${L.nearTitle}</h2><p>${nearby.count ? esc(L.near(nearby.count)) + (nearby.count > nearby.events.length ? ' ' + esc(L.nearMore(nearby.events.length)) : '') : L.nearNone}</p>${nearbyHTML ? `<ul class="nearby">${nearbyHTML}</ul>` : ''}`;
-  return documentHTML({ lang, title, description, canonical, alternate, body, image: canonical + '.png' });
+  return documentHTML({ lang, title, description, canonical, alternate, body: body + guides, image: canonical + '.png' });
 }
 
 /** The page for an address that does not exist, served by Cloudflare for any unknown path. */

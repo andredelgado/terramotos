@@ -30,7 +30,7 @@ def inline(text):
     return re.sub(r"\*(.+?)\*", r"<em>\1</em>", out)
 
 
-def render(markdown):
+def render(markdown, heading="h3"):
     """A small, safe subset of Markdown: paragraphs, ## headings, - lists and > quotes."""
     blocks = []
     for block in re.split(r"\n\s*\n", markdown.strip()):
@@ -38,7 +38,7 @@ def render(markdown):
         if not lines:
             continue
         if re.match(r"^#{1,3} ", lines[0]) and len(lines) == 1:
-            blocks.append(f"<h3>{inline(lines[0].lstrip('#').strip())}</h3>")
+            blocks.append(f"<{heading}>{inline(lines[0].lstrip('#').strip())}</{heading}>")
         elif all(line.lstrip().startswith("- ") for line in lines):
             blocks.append("<ul>" + "".join(f"<li>{inline(line.lstrip()[2:])}</li>" for line in lines) + "</ul>")
         elif all(line.startswith(">") for line in lines):

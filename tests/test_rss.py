@@ -88,6 +88,8 @@ class FeedTests(unittest.TestCase):
         restored = Store(path)
         self.addCleanup(restored.close)
         restored.export_site(self.site)
+        year = json.loads((self.site / "data/years/2020.json").read_text())
+        self.assertEqual(year["mw"], [[0, 2.1]])
         self.assertEqual(tuple(restored.db.execute("SELECT mag, mw FROM event").fetchone()), (2.3, 2.1))
         self.assertEqual(restored.db.execute("SELECT mag FROM raw WHERE source='ipma'").fetchone()[0], 1e308)
 

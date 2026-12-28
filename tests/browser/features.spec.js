@@ -135,19 +135,19 @@ test('stories open from the footer, a link and the card, in both languages', asy
   await expect(page.locator('#inview')).toContainText('in view');
   await page.locator('#catalogue summary').click();
   const menu = page.locator('#catalogueStories a:visible');
-  await expect(menu).toHaveCount(4);
+  await expect(menu).toHaveCount(5);
   await menu.filter({ hasText: '28 February 1969' }).click();
   const story = page.locator('#story');
 
   await expect(story.locator('h2')).toHaveText('The earthquake of 28 February 1969');
   await expect(story.locator('.story-meta')).toContainText('M 7.8');
-  await expect(story.locator('.page-text p')).toHaveCount(3);
+  await expect(story.locator('.page-text')).toContainText('tide gauges');
   await expect(page).toHaveURL(/page=19690228-c63c/);
 
   await page.reload(); // a shared story link
   await expect(story.locator('h2')).toHaveText('The earthquake of 28 February 1969');
   await story.locator('.back').click();
-  await expect(story.locator('.story-list a')).toHaveCount(4);
+  await expect(story.locator('.story-list a')).toHaveCount(5);
   await story.locator('[data-story="19690228-c63c"]').click();
 
   await story.locator('a', { hasText: 'Open on the map' }).click();

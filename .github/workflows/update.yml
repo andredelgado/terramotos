@@ -22,7 +22,7 @@ on:
         default: live
   push:
     branches: [main]
-    paths: ["site/**", "content/**", "hosting/**", "tools/build_content.py", "tools/build_site.py", "tools/site_archive.py", "tools/render_home.mjs", "wrangler.jsonc", "package*.json", "quake/**", "update.py", ".github/workflows/update.yml"]
+    paths: ["site/**", "content/**", "hosting/**", "tools/build_content.py", "tools/build_site.py", "tools/site_*.py", "tools/render_*.mjs", "wrangler.jsonc", "package*.json", "quake/**", "update.py", ".github/workflows/update.yml"]
 
 permissions:
   contents: write  # to commit to the data branch

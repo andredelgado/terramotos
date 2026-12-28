@@ -423,7 +423,7 @@ def pack(rows, year):
         return d[s]
 
     out = {k: [] for k in ("id", "t", "m", "mt", "ma", "r", "d", "lat", "lon", "p", "s", "k")}
-    felt, intensity = [], []
+    felt, intensity, mw = [], [], []
     prev = int(year_start(year))
     for i, r in enumerate(rows):
         t = int(round(r["time"]))
@@ -440,10 +440,15 @@ def pack(rows, year):
         out["p"].append(idx("places", r["place"]))
         out["s"].append(sum(SOURCE_BITS[s] for s in r["sources"].split(";") if s in SOURCE_BITS))
         out["k"].append(r["link"] or "")
+        if r["mw"] is not None:
+            mw.append([i, round(r["mw"], 2)])
         if r["felt"]:
             felt.append(i)
         if r["intensity"]:
             intensity.append([i, r["intensity"]])
     out.update({name: list(d) for name, d in dicts.items()})
+    # Sparse like intensity. Keep the CSV moment magnitude separate from the display scale.
+    if mw:
+        out["mw"] = mw
     out.update({"year": year, "felt": felt, "intensity": intensity})
     return out

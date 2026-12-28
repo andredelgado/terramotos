@@ -65,6 +65,17 @@ test('an earthquake without a story still has its own complete page', async () =
   assert.match(html, /href="\/en\/#v=map/);
 });
 
+test('a different moment estimate is shown alongside the preferred magnitude and related guides', async () => {
+  const record = structuredClone(RECORD);
+  Object.assign(record.event, { m: 5.3, mt: 'ML', mw: 5.5 });
+  const html = await (await fetchPage(`/sismo/${ID}`, environment({ [pageAsset(ID)]: { [ID]: record } }))).text();
+  assert.ok(html.includes('M 5,3 <small>ML</small>'));
+  assert.ok(html.includes('Magnitude de momento · Mw 5,50'));
+  for (const path of ['/sismos/hoje/', '/sismos/continente/', '/guia/escala-de-richter/', '/historia/']) {
+    assert.ok(html.includes(`href="${path}"`));
+  }
+});
+
 test('catalogue text is escaped instead of becoming HTML', async () => {
   const record = structuredClone(RECORD);
   record.event.place = '<img src=x onerror=bad()> & "Place"';

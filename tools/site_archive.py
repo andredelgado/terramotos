@@ -43,7 +43,7 @@ def stamp(event):
     return dt.datetime.fromtimestamp(event["t"], dt.timezone.utc)
 
 
-def event_label(lang, event, inline=False):
+def event_label(lang, event, inline=False, measure=None):
     """One row, written like the nearby earthquakes on an earthquake's page."""
     when = stamp(event)
     month = MONTHS[lang][when.month - 1]
@@ -58,7 +58,7 @@ def event_label(lang, event, inline=False):
         if lang == "pt":
             mag = mag.replace(".", ",")
     location = f" · {escape(place)}" if inline else f"<span>{escape(place)}</span>"
-    return f'<b>{mag}</b> · {date} · {when:%H:%M} UTC{location}'
+    return f'<b>{escape(measure or mag)}</b> · {date} · {when:%H:%M} UTC{location}'
 
 
 def event_list(lang, events):
@@ -83,16 +83,30 @@ TODAY = {"pt": ("/sismos/hoje/", "Sismos hoje em Portugal"),
          "en": ("/en/earthquakes/today/", "Earthquakes in Portugal today")}
 
 
+PLACES = {"pt": ("/sismos/", "Sismos por localidade"), "en": ("/en/earthquakes/", "Earthquakes by location")}
+HISTORY = {"pt": ("/historia/", "Terramotos históricos"), "en": ("/en/history/", "Historic earthquakes")}
+LISBON = {"pt": ("/historia/terramoto-de-1755/", "Terramoto de Lisboa de 1755"),
+          "en": ("/en/history/1755-lisbon-earthquake/", "The 1755 Lisbon earthquake")}
+SCALES = {"pt": ("/guia/escala-de-richter/", "Escala de Richter e intensidade"),
+          "en": ("/en/guide/richter-scale/", "Richter scale and intensity")}
+ACTIVITY = {"pt": ("/sismos/atividade-sismica/", "Atividade sísmica por região"),
+            "en": ("/en/earthquakes/activity/", "Seismic activity by region")}
+LARGEST = {"pt": ("/sismos/maiores/", "Maiores sismos em Portugal"),
+           "en": ("/en/earthquakes/largest/", "Largest earthquakes in Portugal")}
+
+
 def method_path(lang):
     return "/metodologia/" if lang == "pt" else "/en/methodology/"
 
 
-def browse_links(lang, archive=True, today=True):
-    pt = lang == "pt"
-    links = [*([TODAY[lang]] if today else []), *([(archive_path(lang), "Arquivo por ano" if pt else "Browse by year")] if archive else []),
-             *[(path, label) for label, _, path in REGIONS[lang]],
-             (method_path(lang), "Dados e metodologia" if pt else "Data and methodology")]
-    return '<nav>' + "".join(f'<a href="{path}">{label}</a>' for path, label in links) + '</nav>'
+def browse_links(lang, archive=True, home=False, current=None):
+    links = [] if home else [TODAY[lang], PLACES[lang]]
+    links += [(path, label) for label, _, path in REGIONS[lang]]
+    if archive:
+        links.append((archive_path(lang), "Arquivo por ano" if lang == "pt" else "Browse by year"))
+    links.extend(page[lang] for page in [HISTORY, LISBON, LARGEST, ACTIVITY, SCALES])
+    links.append((method_path(lang), "Dados e metodologia" if lang == "pt" else "Data and methodology"))
+    return '<nav>' + "".join(f'<a href="{path}">{label}</a>' for path, label in links if path != current) + '</nav>'
 
 
 def write_page(destination, origin, lang, path, alternate, title, description, body, schema=None, heading=None, kicker=""):
@@ -150,7 +164,7 @@ def write_archive(destination, events, stories, origin):
                 for y, group in years.items())
         write(None, 1, name, "Escolha um ano para consultar os sismos registados em Portugal."
               if pt else "Choose a year to browse recorded earthquakes in Portugal.", story_list(lang, stories) + '<h2>' + ("Por ano" if pt else "By year") + '</h2><ul class="years">' + "".join(rows) + '</ul>'
-              + '<h2>' + ("Por região" if pt else "By region") + '</h2>' + browse_links(lang, archive=False))
+              + '<h2>' + ("Explorar" if pt else "Explore") + '</h2>' + browse_links(lang, archive=False))
         for year, group in years.items():
             pages = (len(group) + PAGE_SIZE - 1) // PAGE_SIZE
             for i in range(pages):
@@ -211,13 +225,13 @@ def activity_summary(lang, events, snapshot):
     return f'<p>{summary}</p>', window
 
 
-def write_landings(destination, events, generated, origin):
+def write_landings(destination, events, snapshot, origin):
     prepare(events)
     paths = []
-    snapshot = dt.datetime.fromisoformat(generated.replace("Z", "+00:00")) if generated else stamp(events[-1])
     today = snapshot.date()
     middle, start = today - dt.timedelta(days=30), today - dt.timedelta(days=60)
-    regional = [[e for e in reversed(events) if e["r"] == r] for r in range(3)]
+    end = snapshot.timestamp()
+    regional = [[e for e in reversed(events) if e["r"] == r and e["t"] <= end] for r in range(3)]
     first, last = stamp(events[0]).date(), stamp(events[-1]).date()
     download = "https://github.com/andredelgado/terramotos/releases/download/dataset/terramotos-portugal.zip"
     license_url = "https://creativecommons.org/licenses/by-nc/4.0/"
@@ -227,15 +241,21 @@ def write_landings(destination, events, generated, origin):
     for lang in LANGS:
         pt = lang == "pt"
         other = "en" if pt else "pt"
-        nav = browse_links(lang)
         path, title = TODAY[lang]
         summary, window = activity_summary(lang, reversed(events), snapshot)
         desc = ("Consulte a hora, a magnitude e a localização dos sismos no continente, nos Açores e na Madeira. Os dados preliminares podem mudar." if pt else
                 "See earthquake times, magnitudes and locations in mainland Portugal, the Azores and Madeira. Preliminary reports may change.")
         heading = "Últimas 24 horas" if pt else "Last 24 hours"
         map_label = "Ver no mapa" if pt else "View on map"
+        areas = "".join(f'<li><a href="{url}"><span>{name}</span><b>{sum(e["r"] == i for e in window)}</b></a></li>'
+                        for i, (name, _, url) in enumerate(REGIONS[lang]))
         body = (summary + f'<p><a href="{home_path(lang)}#v=map&amp;period=24h">{map_label}</a></p>'
-                + f'<h2>{heading}</h2><ul class="events">{event_list(lang, window)}</ul>' + browse_links(lang, today=False))
+                + f'<h2>{heading}</h2><ul class="years">{areas}</ul>'
+                + f'<ul class="events">{event_list(lang, window)}</ul>'
+                + '<p class="meta">' + ("O dia começa às 00:00 UTC. A lista inclui também a parte do dia anterior que ainda está dentro das 24 horas. "
+                                         "O mapa pode já mostrar novos registos." if pt else
+                                         "Today starts at 00:00 UTC. The list also includes the part of yesterday within the 24-hour window. "
+                                         "The map may already show newer reports.") + '</p>' + browse_links(lang, current=path))
         write_page(destination, origin, lang, path, TODAY[other][0], title, desc, body,
                    kicker=f"{snapshot:%Y-%m-%d} · UTC")
         paths.append(path)
@@ -261,7 +281,7 @@ def write_landings(destination, events, generated, origin):
                     + ("Ver os últimos 30 dias no mapa" if pt else "See the last 30 days on the map")
                     + '</a></p><h2>' + ("Comparação de dois períodos de 30 dias" if pt else "Two 30-day periods compared")
                     + '</h2><p>' + comparison + '</p><h2>' + ("Últimos registos" if pt else "Latest records")
-                    + '</h2><ul class="events">' + event_list(lang, group[:20]) + '</ul>' + nav)
+                    + '</h2><ul class="events">' + event_list(lang, group[:20]) + '</ul>' + browse_links(lang, current=path))
             write_page(destination, origin, lang, path, REGIONS[other][r][2], title, desc, body)
             paths.append(path)
         title = "Catálogo de sismos de Portugal" if pt else "Portugal earthquake dataset"
@@ -292,7 +312,7 @@ def write_landings(destination, events, generated, origin):
                 + source_links + '.</p><p>' + method + '</p><p>' + limits + '</p><h2>'
                 + ("Licença e atribuição" if pt else "Licence and attribution") + f'</h2><p>{terms} <a href="{license_url}">CC BY-NC 4.0</a>. '
                 + attribution + ' <a href="https://github.com/andredelgado/terramotos/blob/main/DATA.md">'
-                + ("Documentação e termos das fontes" if pt else "Documentation and source terms") + '</a>.</p>' + nav)
+                + ("Documentação e termos das fontes" if pt else "Documentation and source terms") + '</a>.</p>' + browse_links(lang, current=path))
         write_page(destination, origin, lang, path, method_path(other), title, desc, body, schema)
         paths.append(path)
     return paths

@@ -11,12 +11,12 @@ import datetime as dt
 from pathlib import Path
 import shutil
 import subprocess
-import xml.etree.ElementTree as ET
-from site_archive import CHROME, LANGS, TODAY, browse_links, home_path, stamp, write_archive, write_landings
+from site_archive import CHROME, LANGS, TODAY, PLACES, browse_links, home_path, stamp, write_archive, write_landings
+from site_reports import write_reports
+from site_sitemaps import write_sitemaps
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE_URL = "https://terramotos.com"
-SITEMAP = "http://www.sitemaps.org/schemas/sitemap/0.9"
 NEAR_SECONDS = 7 * 86400
 
 
@@ -31,12 +31,13 @@ def page_assets(source, destination, meta):
         p = json.loads((source / "data/years" / f"{year}.json").read_text(encoding="utf-8"))
         time = dt.datetime(int(year), 1, 1, tzinfo=dt.timezone.utc).timestamp()
         felt, intensity = set(p["felt"]), dict(p["intensity"])
+        moments = dict(p.get("mw", []))
         for i, event_id in enumerate(p["id"]):
             if not isinstance(event_id, str) or not re.fullmatch(r"[0-9]{8}-[0-9a-f]{4,40}", event_id):
                 raise ValueError(f"Invalid permanent event ID in catalogue year {year}")
             time += p["t"][i]
             events.append({"id": event_id, "t": time, "m": None if p["m"][i] is None else p["m"][i] / 10,
-                           "mt": p["mtypes"][p["mt"][i]], "au": p["authors"][p["ma"][i]],
+                           "mw": moments.get(i), "mt": p["mtypes"][p["mt"][i]], "au": p["authors"][p["ma"][i]],
                            "r": p["r"][i], "d": p["d"][i], "lat": p["lat"][i] / 100, "lon": p["lon"][i] / 100,
                            "place": p["places"][p["p"][i]], "s": p["s"][i], "k": p["k"][i],
                            "felt": i in felt, "inten": intensity.get(i)})
@@ -98,7 +99,7 @@ def build(source, destination):
     events, stories = page_assets(source, destination, meta)
     payload = {"template": index, "origin": SITE_URL, "total": len(events), "firstYear": stamp(events[0]).year,
                "recent": events[-6:][::-1], "stories": stories, "generated": meta.get("generated"),
-               "today": TODAY, "navigation": {lang: browse_links(lang, today=False) for lang in LANGS}}
+               "today": TODAY, "places": PLACES, "navigation": {lang: browse_links(lang, home=True) for lang in LANGS}}
     homes = subprocess.run(["node", str(ROOT / "tools/render_home.mjs")], input=json.dumps(payload),
                            stdout=subprocess.PIPE, text=True, check=True)
     for lang, html in json.loads(homes.stdout).items():
@@ -106,34 +107,14 @@ def build(source, destination):
         path.mkdir(exist_ok=True)
         (path / "index.html").write_text(html, encoding="utf-8")
     archive_paths = write_archive(destination, events, stories, SITE_URL)
-    landing_paths = write_landings(destination, events, meta.get("generated"), SITE_URL)
+    snapshot = dt.datetime.fromisoformat(meta["generated"].replace("Z", "+00:00")) if meta.get("generated") else stamp(events[-1])
+    landing_paths = write_landings(destination, events, snapshot, SITE_URL)
+    landing_paths += write_reports(source, destination, events, stories, snapshot, SITE_URL)
     # Cloudflare answers an unknown address with the nearest 404.html, so each language has its own
     for lang in LANGS:
         (destination / home_path(lang).strip("/") / "404.html").write_text(CHROME["notFound"][lang], encoding="utf-8")
 
-    # Split below the sitemap protocol's 50,000-URL limit. These are a handful of assets, not
-    # one static HTML file per earthquake (which would exceed the Workers Free asset limit).
-    ids = [event["id"] for event in events]
-    ET.register_namespace("", SITEMAP)
-    sitemap_index = ET.Element(f"{{{SITEMAP}}}sitemapindex")
-    for language, prefix in (("pt", ""), ("en", "/en")):
-        for start in range(0, len(ids), 45000):
-            name = f"sitemap-{language}-{start // 45000 + 1}.xml"
-            urls = ET.Element(f"{{{SITEMAP}}}urlset")
-            for event_id in ids[start:start + 45000]:
-                entry = ET.SubElement(urls, f"{{{SITEMAP}}}url")
-                ET.SubElement(entry, f"{{{SITEMAP}}}loc").text = f"{SITE_URL}{prefix}/sismo/{event_id}"
-            ET.ElementTree(urls).write(destination / name, encoding="utf-8", xml_declaration=True)
-            sitemap = ET.SubElement(sitemap_index, f"{{{SITEMAP}}}sitemap")
-            ET.SubElement(sitemap, f"{{{SITEMAP}}}loc").text = SITE_URL + "/" + name
-    archive_map = ET.Element(f"{{{SITEMAP}}}urlset")
-    for path in ["/", "/en/", *archive_paths, *landing_paths]:
-        entry = ET.SubElement(archive_map, f"{{{SITEMAP}}}url")
-        ET.SubElement(entry, f"{{{SITEMAP}}}loc").text = SITE_URL + path
-    ET.ElementTree(archive_map).write(destination / "sitemap-archive.xml", encoding="utf-8", xml_declaration=True)
-    sitemap = ET.SubElement(sitemap_index, f"{{{SITEMAP}}}sitemap")
-    ET.SubElement(sitemap, f"{{{SITEMAP}}}loc").text = SITE_URL + "/sitemap-archive.xml"
-    ET.ElementTree(sitemap_index).write(destination / "sitemap.xml", encoding="utf-8", xml_declaration=True)
+    write_sitemaps(destination, SITE_URL, events, stories, snapshot, archive_paths, landing_paths)
     (destination / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}/sitemap.xml\n", encoding="utf-8")
     (destination / "_headers").write_text(
         "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Strict-Transport-Security: max-age=31536000\n"
@@ -144,7 +125,7 @@ def build(source, destination):
     files = [path for path in destination.rglob("*") if path.is_file()]
     if len(files) > 20000 or any(path.stat().st_size > 25 * 1024 * 1024 for path in files):
         raise ValueError("The build exceeds the Workers Free static asset limits")
-    return len(ids), len(files)
+    return len(events), len(files)
 
 
 def main():

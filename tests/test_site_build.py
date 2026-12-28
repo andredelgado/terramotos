@@ -11,6 +11,9 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import build_site
 import site_archive
+import site_places
+import site_reports
+import site_sitemaps
 
 
 class Anchors(HTMLParser):
@@ -36,6 +39,8 @@ class SiteBuildTests(unittest.TestCase):
         (self.source / "content/index.json").write_text("[]", encoding="utf-8")
         template = Path(__file__).resolve().parents[1] / "site/index.html"
         (self.source / "index.html").write_bytes(template.read_bytes())
+        for data in ("places.json", "map.json"):
+            (self.source / data).write_bytes((template.parent / data).read_bytes())
         (self.source / "app.css").write_text("body{color:black}", encoding="utf-8")
         (self.source / "js/main.js").write_text("import './child.js';", encoding="utf-8")
         (self.source / "js/child.js").write_text("// child", encoding="utf-8")
@@ -79,7 +84,7 @@ class SiteBuildTests(unittest.TestCase):
             daily = (self.output / path.strip("/") / "index.html").read_text()
             self.assertIn(f"<h1>{title}</h1>", daily)
             self.assertIn(f'rel="canonical" href="{build_site.SITE_URL}{path}"', daily)
-            self.assertIn(build_site.SITE_URL + path, (self.output / "sitemap-archive.xml").read_text())
+            self.assertIn(build_site.SITE_URL + path, (self.output / "sitemap-reports.xml").read_text())
             self.assertIn("period=24h", daily)
             method_html = (self.output / method.strip("/") / "index.html").read_text()
             data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', method_html)[1])
@@ -89,11 +94,11 @@ class SiteBuildTests(unittest.TestCase):
         feed = ET.parse(self.output / "rss.xml").getroot()
         self.assertEqual(feed.findtext("channel/item/link"), "https://terramotos.com/sismo/20200101-abcd")
         self.assertEqual(feed.findtext("channel/item/guid"), "https://terramotos.com/sismo/20200101-abcd")
-        namespace = {"s": build_site.SITEMAP}
+        namespace = {"s": site_sitemaps.SITEMAP}
         index = ET.parse(self.output / "sitemap.xml")
-        self.assertEqual(len(index.findall("s:sitemap", namespace)), 3)
+        self.assertEqual(len(index.findall("s:sitemap", namespace)), 4)
         for language, prefix in (("pt", ""), ("en", "/en")):
-            page = ET.parse(self.output / f"sitemap-{language}-1.xml")
+            page = ET.parse(self.output / f"sitemap-{language}-2.xml")
             self.assertEqual(page.findtext("s:url/s:loc", namespaces=namespace), f"https://terramotos.com{prefix}/sismo/20200101-abcd")
         self.assertIn("Sitemap: https://terramotos.com/sitemap.xml", (self.output / "robots.txt").read_text(encoding="utf-8"))
         # an unknown address gets a real page in its language, kept out of search results
@@ -153,7 +158,76 @@ class SiteBuildTests(unittest.TestCase):
             self.assertNotIn("@@", page_html)
             self.assertIn("<h1>Earthquakes in 2020</h1>" if prefix else "<h1>Sismos em 2020</h1>", page_html)
             self.assertIn("<b>M 2.3</b> · 1 January 2020 · 00:01 UTC" if prefix else "<b>M 2,3</b> · 1 de janeiro de 2020 · 00:01 UTC", page_html)
-            self.assertTrue(all(build_site.SITE_URL + u in sitemap for u in (root, year, year + "2/")))
+            self.assertTrue(all(build_site.SITE_URL + u in sitemap for u in (root, year)))
+            self.assertNotIn(build_site.SITE_URL + year + "2/", sitemap)
+
+    def test_reports_have_reciprocal_languages_single_canonicals_and_local_map_links(self):
+        build_site.build(self.source, self.output)
+        maps = [x.text for x in ET.parse(self.output / "sitemap.xml").iterfind(".//{*}loc")]
+        paths = []
+        for url in maps:
+            source = self.output / url.split("/")[-1]
+            paths.extend(x.text for x in ET.parse(source).iterfind(".//{*}loc"))
+        self.assertEqual(len(paths), len(set(paths)))
+        self.assertIn("https://terramotos.com/sismos/algarve/", paths)
+        for url in paths:
+            if "/sismo/" in url:
+                continue
+            def document(link):
+                return (self.output / link[len(build_site.SITE_URL):].strip("/") / "index.html").read_text()
+            html = document(url)
+            self.assertEqual(html.count('rel="canonical"'), 1)
+            self.assertIn(f'rel="canonical" href="{url}"', html)
+            self.assertNotIn('content="noindex"', html)
+            alts = dict(re.findall(r'hreflang="(pt|en)" href="([^"]+)"', html))
+            self.assertEqual(set(alts), {"pt", "en"})
+            for alternate in alts.values():
+                self.assertIn(alternate, paths)
+                self.assertIn(f'href="{url}"', document(alternate))
+        for path in ["sismos/lisboa", "en/earthquakes/lisbon"]:
+            page = self.output / path / "index.html"
+            self.assertIn('near=lisboa&amp;km=50', page.read_text())
+            self.assertIn('20200101-abcd', page.read_text())
+            self.assertIn('<svg ', page.read_text())
+
+    def test_overlapping_seats_count_once_and_use_the_closest_distance(self):
+        seats = [("a", "One", 37, -8), ("b", "Two", 37, -8.1)]
+        rows = site_places.nearby([{"lat": 37, "lon": -8.11}, {"lat": 37.5, "lon": -8}], seats)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["town"], "Two")
+        self.assertAlmostEqual(rows[0]["km"], 0.888, places=2)
+
+    def test_discovery_lists_keep_recent_felt_large_and_editorial_events_only(self):
+        now = dt.datetime(2026, 12, 28, tzinfo=dt.timezone.utc)
+        base = dict(t=now.timestamp() - 30 * 86400, m=2, mw=None, felt=False, inten=None)
+        events = [dict(base, id=str(i)) for i in range(9)]
+        events[1]["m"] = 4
+        events[2]["mw"] = 4.1
+        events[3]["felt"] = True
+        events[4]["inten"] = "III"
+        events[6]["t"] += 1
+        events[7].update(t=now.timestamp(), m=4.5)
+        events[8].update(t=now.timestamp()+1, m=4.5)
+        featured, recent = site_sitemaps.event_groups(events, [{"id": "5"}], now)
+        self.assertEqual(featured, ["1", "2", "3", "4", "5", "7"])
+        self.assertEqual(recent, ["6"])
+
+    def test_ranking_only_uses_moment_estimates_and_breaks_ties_by_time(self):
+        events = [dict(id=str(i), m=9, mw=mw, place="A", t=i, r=0)
+                  for i, mw in enumerate([None, 5.3, 5.4, 5.3])]
+        html = site_reports.ranking("pt", list(reversed(events)))
+        self.assertEqual(re.findall(r'href="/sismo/(.)"', html), ["2", "1", "3"])
+        self.assertIn("Mw 5,40", html)
+        self.assertNotIn("M 9,0", html)
+
+    def test_frequency_uses_complete_utc_days(self):
+        now = dt.datetime(2026, 12, 28, 12, tzinfo=dt.timezone.utc)
+        end = now.replace(hour=0).timestamp()
+        rows = [dict(r=0, t=end + d * 86400, m=m) for d, m in
+                [(0, 3), (-1, 3), (-365, None), (-366, 3), (-730, 2), (-731, 4)]]
+        report = site_reports.frequency("en", rows, now)
+        self.assertIn("<td>2</td><td>2</td><td>1</td>", report)
+        self.assertIn("2026-12-27", report)
 
     def test_build_rejects_invalid_packed_ids_before_creating_page_shards(self):
         for bad in ['20200101-abcd" onmouseover="bad()abcd', "../bad-abcd"]:
