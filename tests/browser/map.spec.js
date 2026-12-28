@@ -51,12 +51,7 @@ test('the first map uses the last 24 hours and the returning visitor keeps their
   await expect(page.locator('#inview')).toHaveText('8 in view');
 });
 
-test('copying a rolling map snapshots dates, filters and selection without freezing the original', async ({ page, feed }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'clipboard', { value: {
-      writeText(text) { window.copiedLink = text; return Promise.resolve(); },
-    } });
-  });
+test('a rolling map keeps moving and previously shared map links keep their fixed dates', async ({ page, feed }) => {
   await page.goto('/#v=map');
   await expect(page.locator('#inview')).toHaveText('8 in view');
   await page.locator('#periods button[data-period="7d"]').click();
@@ -69,10 +64,8 @@ test('copying a rolling map snapshots dates, filters and selection without freez
   await page.clock.runFor(500);
   const rolling = page.url();
   await expect(page).toHaveURL(/period=7d&m=3&r=0&q=20261110-0000$/);
-  await page.locator('#tip .copy').click();
-  const range = await mapWindow(page), shared = await page.evaluate(() => window.copiedLink);
-  const params = new URLSearchParams(new URL(shared).hash.slice(1));
-  expect(Object.fromEntries(params)).toEqual({ v: 'map', ...range, m: '3', r: '0', q: '20261110-0000' });
+  const range = await mapWindow(page);
+  const shared = rolling.replace('period=7d', `from=${range.from}&to=${range.to}`);
   expect(Date.parse(range.to) - Date.parse(range.from)).toBe(7 * 86400000);
   await page.clock.fastForward('01:00');
   await page.clock.runFor(500);

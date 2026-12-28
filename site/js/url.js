@@ -18,11 +18,11 @@ import { scroller, setView, view } from './views.js';
 S.booted = false;
 let hashTimer = 0;
 export function countUsage() { if (S.booted) window.terramotosUsage?.count(view, lang); }
-export function viewHash(fixedMap = false) {
+export function viewHash() {
   const p = [];
   if (view !== 'drum') p.push('v=' + view);
   if (view === 'map') {
-    if (!mapLive || fixedMap) p.push('from=' + new Date(S.mapFrom * 1000).toISOString(), 'to=' + new Date(S.mapTo * 1000).toISOString());
+    if (!mapLive) p.push('from=' + new Date(S.mapFrom * 1000).toISOString(), 'to=' + new Date(S.mapTo * 1000).toISOString());
     else if (mapLive !== '24h') p.push('period=' + mapLive);
     if (mapColour !== 'none') p.push('c=' + mapColour);
   }

@@ -130,6 +130,33 @@ test('statistics count what the filters match, per period, and link back to the 
   await expect(page.locator('#railBox')).toBeVisible();
 });
 
+test('Copy link shares only the selected earthquake page in the current language', async ({ page, feed }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText(text) { window.copiedLink = text; return Promise.resolve(); },
+    } });
+  });
+  const copy = page.locator('#tip .copy');
+  for (const [view, path] of [
+    ['s=1d&m=3&q=20261110-0000', '/en/sismo/20261110-0000'],
+    ['v=list&r=0&q=19690228-2222', '/en/sismo/19690228-2222'],
+    ['v=map&period=7d&m=3&r=0&q=20261110-0000', '/en/sismo/20261110-0000'],
+  ]) {
+    await page.goto('/?utm_source=test#' + view);
+    await expect(page.locator('#tip .story')).toHaveAttribute('href', path);
+    await copy.click();
+    await expect(copy).toHaveText('Copied');
+    expect(await page.evaluate(() => window.copiedLink)).toBe(new URL(path, page.url()).href);
+    await expect(page).toHaveURL('/?utm_source=test#' + view);
+  }
+  await page.goto('/#s=1d&q=19690228-c63c');
+  await page.locator('#lang').click();
+  await expect(page.locator('#tip .story')).toHaveText('Ler a história');
+  await copy.click();
+  await expect(copy).toHaveText('Copiado');
+  expect(await page.evaluate(() => window.copiedLink)).toBe(new URL('/sismo/19690228-c63c', page.url()).href);
+});
+
 async function followCardLinkAndGoBack(page, path) {
   // The static test server doesn't run the Worker that serves permanent pages.
   await page.route(path, (route) => route.fulfill({ contentType: 'text/html', body: '<title>Earthquake</title>' }));

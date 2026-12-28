@@ -7,7 +7,7 @@ import { agencyName, fmtDate, fmtDec, fmtTime, L, lang, placeName, REGION } from
 import { unpin } from './selection.js';
 import { S } from './state.js';
 import { E } from './store.js';
-import { syncHash, viewHash } from './url.js';
+import { syncHash } from './url.js';
 import { hasText } from './page.js';
 import { esc, eventHref, isEventId, kmBetween } from './util.js';
 import { view } from './views.js';
@@ -40,8 +40,8 @@ export function tipHTML(e, isPinned) {
     (S.near ? `<div class="meta">${esc(L.plFrom(Math.round(kmBetween(S.near, ev)), S.near.name))}</div>` : '') +
     (ev.live ? `<div class="prelim">${L.prelim}</div>` : `<div class="src">${L.source} ${esc(src)}</div>`) +
     (isPinned ? mapSVG(ev) + `<div class="links"><a href="${link[0]}" target="_blank" rel="noopener">${link[1]} ↗</a>` +
-      (isEventId(ev.id) ? `<button class="copy" type="button">${L.copy}</button>` : '') +
-      (isEventId(ev.id) ? `<a class="story" href="${eventHref(ev.id, lang)}">${hasText(ev.id) ? L.readStory : L.details}</a>` : '') + '</div>' : '');
+      (isEventId(ev.id) ? `<button class="copy" type="button">${L.copy}</button>` +
+        `<a class="story" href="${eventHref(ev.id, lang)}">${hasText(ev.id) ? L.readStory : L.details}</a>` : '') + '</div>' : '');
 }
 export let tipFor = -1, tipPinned = false, tipAt = null;
 export function showTip(e, isPinned, at) {
@@ -80,8 +80,7 @@ tip.addEventListener('click', (ev) => {
   if (ev.target.closest('a.story')) { syncHash(); return; }
   const c = ev.target.closest('.copy');
   if (c && navigator.clipboard) {
-    const url = new URL(location.href);
-    url.hash = viewHash(true); // snapshot the map period in the shared link, keeping this view live
-    navigator.clipboard.writeText(url.href).then(() => { c.textContent = L.copied; }, () => {});
+    const url = tip.querySelector('a.story').href;
+    navigator.clipboard.writeText(url).then(() => { c.textContent = L.copied; }, () => {});
   }
 });
