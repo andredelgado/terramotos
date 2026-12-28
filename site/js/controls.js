@@ -13,7 +13,7 @@ import { showNear } from './near.js';
 import { esc, pref, yearOf } from './util.js';
 import { scroller, view } from './views.js';
 
-export let span = SPANS[pref('seis.span')] ? pref('seis.span') : '3h';
+export let span = Object.hasOwn(SPANS, pref('seis.span')) ? pref('seis.span') : '3h';
 S.minMag = pref('seis.mag') || 'all';
 S.region = pref('seis.region') || 'all';
 
@@ -52,7 +52,7 @@ export function buildJump() {
   for (let d = Math.floor(yearOf(S.END) / 10) * 10; d >= Math.floor(firstYear / 10) * 10; d -= 10) html += `<option value="d:${d}">${L.decade(d)}</option>`;
   const stories = storyTitles(); // empty until the list of texts has arrived
   if (stories.length) html += `</optgroup><optgroup label="${L.stories}">`;
-  for (const [id, title] of stories) html += `<option value="S:${id}">${esc(title)}</option>`;
+  for (const [id, title] of stories) html += `<option value="S:${esc(id)}">${esc(title)}</option>`;
   jumpSel.innerHTML = html + `</optgroup><option value="first">${L.first}</option>`;
   compactControls();
 }

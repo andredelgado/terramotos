@@ -23,6 +23,9 @@ export function hashId(s) { let h = 2166136261; for (let i = 0; i < s.length; i+
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const yearOf = (t) => new Date(t * 1000).getUTCFullYear();
 export const assetURL = (path) => new URL('../' + path, import.meta.url);
+export const isEventId = (id) => typeof id === 'string' && /^\d{8}-[a-f0-9]{4,40}$/.test(id);
+// Out-of-range feed measurements display the same way as a missing magnitude.
+export const catalogueMagnitude = (m) => Number.isFinite(m) && Math.abs(m) <= 10 ? m : NaN;
 export const eventHref = (id, lang) => (lang === 'en' ? '/en' : '') + '/sismo/' + encodeURIComponent(id);
 export const plainLinkClick = (e) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 export function kmBetween(a, b) {

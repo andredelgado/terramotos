@@ -9,7 +9,7 @@ import { S } from './state.js';
 import { E } from './store.js';
 import { viewHash } from './url.js';
 import { hasText, openPage } from './page.js';
-import { esc, eventHref, kmBetween, plainLinkClick } from './util.js';
+import { esc, eventHref, isEventId, kmBetween, plainLinkClick } from './util.js';
 import { view } from './views.js';
 
 /* ---------- tooltip ---------- */
@@ -40,8 +40,8 @@ export function tipHTML(e, isPinned) {
     (S.near ? `<div class="meta">${esc(L.plFrom(Math.round(kmBetween(S.near, ev)), S.near.name))}</div>` : '') +
     (ev.live ? `<div class="prelim">${L.prelim}</div>` : `<div class="src">${L.source} ${esc(src)}</div>`) +
     (isPinned ? mapSVG(ev) + `<div class="links"><a href="${link[0]}" target="_blank" rel="noopener">${link[1]} ↗</a>` +
-      (/^\d{8}-/.test(ev.id) ? `<button class="copy" type="button">${L.copy}</button>` : '') +
-      (/^\d{8}-/.test(ev.id) ? `<a class="story" href="${eventHref(ev.id, lang)}" data-story="${ev.id}">${hasText(ev.id) ? L.readStory : L.details}</a>` : '') + '</div>' : '');
+      (isEventId(ev.id) ? `<button class="copy" type="button">${L.copy}</button>` : '') +
+      (isEventId(ev.id) ? `<a class="story" href="${eventHref(ev.id, lang)}" data-story="${esc(ev.id)}">${hasText(ev.id) ? L.readStory : L.details}</a>` : '') + '</div>' : '');
 }
 export let tipFor = -1, tipPinned = false, tipAt = null;
 export function showTip(e, isPinned, at) {

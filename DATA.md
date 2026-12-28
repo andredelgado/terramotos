@@ -35,6 +35,12 @@ own where IPMA reported one, otherwise a moment magnitude (Mw), otherwise that f
 
 ## Columns
 
+The CSV prefixes formula-like text cells with a single apostrophe so spreadsheet readers treat
+them as text. Numeric fields, including negative coordinates and magnitudes, keep their values.
+The merged catalogue uses magnitudes from −10 to 10 inclusive. If a source reports a value
+outside that range, the merger uses another available measurement or leaves the field empty.
+The source archive retains the original measurement.
+
 | Column | Meaning |
 |---|---|
 | `id` | Permanent id: the UTC date and a short hash, like `19690228-c63c` |

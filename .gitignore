@@ -15,3 +15,12 @@ output/playwright/
 .site-preview/
 dist/
 .wrangler/
+
+# Local environment files and Wrangler secrets
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+.secrets*.json
+!.env.example
+!.dev.vars.example

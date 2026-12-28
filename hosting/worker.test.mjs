@@ -68,9 +68,32 @@ test('an earthquake without a story still has its own complete page', async () =
 test('catalogue text is escaped instead of becoming HTML', async () => {
   const record = structuredClone(RECORD);
   record.event.place = '<img src=x onerror=bad()> & "Place"';
+  record.nearby.events[0].id = '19690227-abcd"><img src=x onerror=bad()>abcd';
   const html = await (await fetchPage(`/en/sismo/${ID}`, environment({ [pageAsset(ID)]: { [ID]: record } }))).text();
   assert.doesNotMatch(html, /<img src=x/);
   assert.match(html, /&lt;img src=x onerror=bad\(\)&gt; &amp; &quot;Place&quot;/);
+  assert.ok(html.includes('/en/sismo/' + encodeURIComponent(record.nearby.events[0].id)));
+});
+
+test('query and header variants reuse one preview per event and language', async (t) => {
+  const cached = new Map(), pending = [];
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+  Object.defineProperty(globalThis, 'caches', { configurable: true, value: { default: {
+    match: (key) => cached.get(key.url)?.clone(),
+    put: (key, response) => { cached.set(key.url, response); },
+  } } });
+  t.after(() => { if (original) Object.defineProperty(globalThis, 'caches', original); else delete globalThis.caches; });
+  const env = environment(), lookup = t.mock.method(env.ASSETS, 'fetch');
+  for (const prefix of ['', '/en']) {
+    for (const nonce of [1, 2]) {
+      const req = new Request(`https://terramotos.com${prefix}/sismo/${ID}.png?q=${nonce}`, { headers: { 'X-Nonce': String(nonce) } });
+      const res = await worker.fetch(req, env, { waitUntil: (p) => pending.push(p) });
+      assert.equal(res.status, 200);
+      await Promise.all(pending);
+    }
+  }
+  assert.equal(lookup.mock.callCount(), 2);
+  assert.equal(cached.size, 2);
 });
 
 test('prepared nearby events retain their own permanent links across a year boundary', async () => {

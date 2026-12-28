@@ -2,7 +2,8 @@
 
 This Worker supplies an hourly trigger independently of GitHub's scheduler. It calls the existing
 `andredelgado/terramotos` workflow on `main`; fetching, archiving and publishing still run in GitHub
-Actions. The site stays on GitHub Pages. No public Worker URL or database is needed.
+Actions. A separate Cloudflare Worker serves the public site. The watchdog runs on a Cron Trigger
+and needs no public URL or database.
 
 Cloudflare invokes it at minute 43 of every hour, in UTC. It checks:
 

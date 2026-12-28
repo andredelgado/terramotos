@@ -138,6 +138,18 @@ class SiteBuildTests(unittest.TestCase):
             self.assertIn("<b>M 2.3</b> · 1 January 2020 · 00:01 UTC" if prefix else "<b>M 2,3</b> · 1 de janeiro de 2020 · 00:01 UTC", page_html)
             self.assertTrue(all(build_site.SITE_URL + u in sitemap for u in (root, year, year + "2/")))
 
+    def test_build_rejects_invalid_packed_ids_before_creating_page_shards(self):
+        for bad in ['20200101-abcd" onmouseover="bad()abcd', "../bad-abcd"]:
+            (self.source / "data/years/2020.json").write_text(json.dumps(dict(self.packed, id=[bad])))
+            with self.assertRaisesRegex(ValueError, "Invalid permanent event ID"):
+                build_site.build(self.source, self.output)
+            self.assertFalse((self.output / "pages").exists())
+
+    def test_inherited_property_name_is_displayed_as_a_place(self):
+        (self.source / "data/years/2020.json").write_text(json.dumps(dict(self.packed, places=["__proto__"])))
+        build_site.build(self.source, self.output)
+        self.assertIn("<span>__proto__</span>", (self.output / "arquivo/2020/index.html").read_text())
+
     def test_a_changed_import_gets_a_new_module_directory(self):
         build_site.build(self.source, self.output)
         first = next(self.output.glob("js-*"))

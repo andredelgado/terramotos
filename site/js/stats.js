@@ -6,7 +6,7 @@ import { fmtDate, fmtDec, fmtNum, L, lang, MON, placeName, REGION } from './i18n
 import { S } from './state.js';
 import { CHUNKS, E, ensureYears, FAILED, MAG, mask, N, REG, T } from './store.js';
 import { writeHash } from './url.js';
-import { esc, lowerBound, pref, yearOf } from './util.js';
+import { esc, isEventId, lowerBound, pref, yearOf } from './util.js';
 
 export let statsPeriod = Object.hasOwn(STAT_PERIODS, pref('seis.stats') || '') ? pref('seis.stats') : 'all';
 S.statsKey = '';
@@ -79,7 +79,7 @@ export function renderStats() {
   const magMax = Math.max(...buckets);
   statsBox.innerHTML =
     `<div class="tiles"><div><span class="k">${L.stCount}</span><b>${fmtNum(n)}</b><small>${perDay >= 1 ? L.stPerDay(fmtDec(perDay, 1)) : L.stPerYear(fmtDec(perDay * 365.25, 1))}</small></div>` +
-    (top < 0 ? '' : /^\d{8}-/.test(E[top].id) ? `<a href="${filterHash(['q=' + E[top].id])}">${largest}</a>` : `<div>${largest}</div>`) +
+    (top < 0 ? '' : isEventId(E[top].id) ? `<a href="${filterHash(['q=' + E[top].id])}">${largest}</a>` : `<div>${largest}</div>`) +
     `<div><span class="k">${L.stBusiest}</span><b>${fmtNum(busiest[0][1])}</b><small>${fmtDate(busiest[0][0] * 86400)}</small></div>` +
     (top < 0 ? '' : `<div><span class="k">${L.stEnergy}</span><b>≈ M ${fmtDec(asMag(joules), 1)}</b><small>${L.stEnergySub(Math.round(100 * Math.pow(10, 1.5 * MAG[top] + 4.8) / joules))}</small></div>`) +
     `</div><section><h2>${L.stPer[unit]}</h2>${chart(counts, fmtNum, L.stPer[unit])}</section>` +

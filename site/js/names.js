@@ -16,8 +16,8 @@ const PLACE_PT = { 'azores islands': 'Açores', 'azores islands, portugal': 'Aç
 const COUNTRY_PT = { Portugal: 'Portugal', Spain: 'Espanha', Morocco: 'Marrocos' };
 export function translatedPlace(p, lang) {
   if (!p || lang !== 'pt') return p;
-  const known = PLACE_PT[p.toLowerCase()];
-  if (known) return known;
+  const key = p.toLowerCase();
+  if (Object.hasOwn(PLACE_PT, key)) return PLACE_PT[key];
   const m = /^(\d+) km ([NSEW]+) of (.+), (Portugal|Spain|Morocco)$/.exec(p);
   return m ? `${m[1]} km a ${m[2].replace(/W/g, 'O')} de ${m[3]}, ${COUNTRY_PT[m[4]]}` : p;
 }

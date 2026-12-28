@@ -11,6 +11,7 @@ import { openPage, pageDlg, pageOpen } from './page.js';
 import { pinnedId, unpin } from './selection.js';
 import { S } from './state.js';
 import { setStatsPeriod, statsPeriod } from './stats.js';
+import { isEventId } from './util.js';
 import { scroller, setView, view } from './views.js';
 
 /* ---------- the view in the URL: #s=span&m=magnitude&r=region, then q=earthquake or t=time, and page=earthquake ---------- */
@@ -31,7 +32,7 @@ export function viewHash(fixedMap = false) {
   if (S.region !== 'all') p.push('r=' + S.region);
   if (S.near) p.push('near=' + S.near.slug, ...(S.nearKm === 50 ? [] : ['km=' + S.nearKm]));
   const sharedId = pendingJump ? pendingJump.id : pinnedId;
-  if (sharedId && /^\d{8}-/.test(sharedId)) p.push('q=' + sharedId);
+  if (isEventId(sharedId)) p.push('q=' + sharedId);
   else if (view !== 'map' && view !== 'stats' && scroller().scrollTop > 0) p.push('t=' + new Date(centerTime() * 1000).toISOString().slice(0, 19));
   if (pageOpen) p.push('page=' + pageOpen);
   return p.length ? '#' + p.join('&') : '';
@@ -46,7 +47,7 @@ export function writeHash() { clearTimeout(hashTimer); hashTimer = setTimeout(sy
 export function applyHash() {
   if (!S.META || (!location.hash && !S.booted)) return;
   const p = new URLSearchParams(location.hash.slice(1));
-  const s = SPANS[p.get('s')] ? p.get('s') : '3h';
+  const s = Object.hasOwn(SPANS, p.get('s')) ? p.get('s') : '3h';
   const m = ['2', '3', '4', '5'].includes(p.get('m')) ? p.get('m') : 'all';
   const r = ['0', '1', '2'].includes(p.get('r')) ? p.get('r') : 'all';
   if (m !== S.minMag || r !== S.region) { S.minMag = m; S.region = r; magSel.value = m; regSel.value = r; onFilter(); }
@@ -68,7 +69,7 @@ export function applyHash() {
   const ts = /^\d{4}-\d{2}-\d{2}T\d{2}(?::\d{2}){0,2}$/.test(time)
     ? Date.parse(time + (time.length === 13 ? ':00:00Z' : time.length === 16 ? ':00Z' : 'Z')) / 1000 : NaN;
   const qt = Date.UTC(+q.slice(0, 4), +q.slice(4, 6) - 1, +q.slice(6, 8), 12) / 1000;
-  if (/^\d{8}-\w+$/.test(q) && Number.isFinite(qt)) jumpTo(qt, q);
+  if (isEventId(q) && Number.isFinite(qt)) jumpTo(qt, q);
   else if (Number.isFinite(ts)) { unpin(); scrollToTime(ts, 'center'); }
   else { unpin(); if (view !== 'map') setVTop(0); }
   schedule(); writeHash();

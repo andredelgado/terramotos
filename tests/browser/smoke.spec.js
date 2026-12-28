@@ -1,5 +1,15 @@
 const { test, expect } = require('./fixtures');
 
+test('an extreme live magnitude leaves the seismograph responsive', async ({ page, feed }) => {
+  await page.goto('/');
+  await expect(page.locator('#latest')).toContainText('Newest earthquake');
+  feed.sendEvent(1e100);
+  await expect(page.locator('#latest')).toContainText('Live Test Earthquake');
+  await page.clock.runFor(100);
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await expect(page.locator('#rows tr').filter({ hasText: 'Live Test Earthquake' }).locator('.na')).toHaveText('–');
+});
+
 test('shared earthquakes restore selection, filters and view across reloads', async ({ page, feed }) => {
   await page.goto('/#v=list&s=1d&m=5&r=0&q=19690228-c63c');
   await expect(page.locator('#tip .mag')).toContainText('M 7.8');

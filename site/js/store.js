@@ -9,7 +9,7 @@ import { updateLatest } from './latest.js';
 import { captureListAnchor, restoreListAnchor } from './list.js';
 import { pinnedId, unpin } from './selection.js';
 import { S } from './state.js';
-import { assetURL, hashId, kmBetween, lowerBound, yearOf } from './util.js';
+import { assetURL, catalogueMagnitude, hashId, isEventId, kmBetween, lowerBound, yearOf } from './util.js';
 
 // data: META describes every year; CHUNKS holds the years loaded so far. Two feeds read straight
 // from the browser fill in what the stored catalogue does not have yet: IPMA (official, last
@@ -43,9 +43,10 @@ function decodeYear(p) {
   const felt = new Set(p.felt), inten = new Map(p.intensity);
   let acc = Date.UTC(p.year, 0, 1) / 1000;
   for (let i = 0; i < p.t.length; i++) {
+    if (!isEventId(p.id[i])) throw new Error('Invalid permanent event ID');
     acc += p.t[i];
     out[i] = {
-      id: p.id[i], t: acc, m: p.m[i] == null ? NaN : p.m[i] / 10,
+      id: p.id[i], t: acc, m: p.m[i] == null ? NaN : catalogueMagnitude(p.m[i] / 10),
       mt: p.mtypes[p.mt[i]], au: p.authors[p.ma[i]], r: p.r[i], d: p.d[i],
       lat: p.lat[i] / 100, lon: p.lon[i] / 100, place: p.places[p.p[i]], s: p.s[i], k: p.k[i],
       felt: felt.has(i), inten: inten.get(i) || null, live: false, seed: hashId(p.id[i]),

@@ -57,7 +57,10 @@ const amp = (m) => {
   if (Number.isNaN(m)) return Math.max(1, 3 - s.shift);
   return Math.min(ROWH * 6, Math.max(0.8, ROWH * 0.11 * Math.pow(10, 0.3 * (m - 1 - s.shift))));
 };
-const len = (m) => Math.max(3, (10 + 9 * (Number.isNaN(m) ? 1.5 : Math.max(0, m))) * SPANS[span].stretch);
+function len(m) {
+  const length = (10 + 9 * (Number.isFinite(m) ? Math.max(0, m) : 1.5)) * SPANS[span].stretch;
+  return Math.max(3, Math.min(W, length));
+}
 function fmtRange(a, b) {
   const da = new Date(a * 1000), db = new Date(b * 1000);
   if (span === '1y') return da.getUTCFullYear() === db.getUTCFullYear() ? `${db.getUTCFullYear()}` : `${da.getUTCFullYear()} – ${db.getUTCFullYear()}`;

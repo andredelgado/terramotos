@@ -7,9 +7,8 @@ import { agencyName, fmtDate, fmtDec, fmtTime, L, lang, placeName, REGION } from
 import { S } from './state.js';
 import { CHUNKS, ensureYear, N } from './store.js';
 import { writeHash } from './url.js';
-import { assetURL, esc, eventHref, kmBetween, plainLinkClick, yearOf } from './util.js';
+import { assetURL, esc, eventHref, isEventId, kmBetween, plainLinkClick, yearOf } from './util.js';
 
-const ID = /^\d{8}-\w+$/;
 const NEAR_KM = 50, NEAR_SECONDS = 7 * 86400, NEAR_SHOWN = 8;
 
 export const pageDlg = $('#story');
@@ -20,10 +19,10 @@ const TEXTS = new Map(), BODIES = new Map();
 fetch(assetURL('content/index.json'))
   .then((r) => (r.ok ? r.json() : []))
   .then((list) => {
-    for (const entry of list) TEXTS.set(entry.id, entry);
+    for (const entry of list) if (isEventId(entry.id)) TEXTS.set(entry.id, entry);
     // The unbuilt static preview has no generated navigation.
     const menu = $('#catalogueStories');
-    if (!menu.children.length) for (const entry of list) for (const code of ['en', 'pt']) {
+    if (!menu.children.length) for (const entry of TEXTS.values()) for (const code of ['en', 'pt']) {
       const item = document.createElement('li'), link = document.createElement('a');
       item.lang = code; link.href = eventHref(entry.id, code);
       link.textContent = (entry[code] || entry.en || entry.pt).title;
@@ -63,7 +62,7 @@ function nearbyHTML(ev) {
   if (!all.length) return `<h3>${L.nearTitle}</h3><p>${L.nearNone}</p>`;
   const shown = all.slice().sort((a, b) => (Number.isNaN(b.m) ? -1 : b.m) - (Number.isNaN(a.m) ? -1 : a.m) || a.t - b.t).slice(0, NEAR_SHOWN);
   return `<h3>${L.nearTitle}</h3><p>${L.near(all.length)}${all.length > shown.length ? ' ' + L.nearMore(shown.length) : ''}</p><ul class="story-list">` +
-    shown.map((x) => `<li><a href="${eventHref(x.id, lang)}" data-story="${x.id}"><b>${magText(x)}</b> · ${fmtDate(x.t)} · ${fmtTime(x.t).slice(0, 5)} UTC` +
+    shown.map((x) => `<li><a href="${eventHref(x.id, lang)}" data-story="${esc(x.id)}"><b>${magText(x)}</b> · ${fmtDate(x.t)} · ${fmtTime(x.t).slice(0, 5)} UTC` +
       `<span>${esc(x.place ? placeName(x.place) : REGION[x.r])}</span></a></li>`).join('') + '</ul>';
 }
 function factsHTML(ev) {
@@ -82,7 +81,7 @@ export function renderPage() {
   const body = $('#storyBody');
   if (!pageOpen) {
     body.innerHTML = `<h2 id="storyTitle">${L.stories}</h2><p>${L.storiesIntro}</p><ul class="story-list">` +
-      [...TEXTS.keys()].map((id) => { const t = textOf(id); return `<li><a href="${eventHref(id, lang)}" data-story="${id}"><b>${esc(t.title)}</b><span>${esc(t.summary)}</span></a></li>`; }).join('') + '</ul>';
+      [...TEXTS.keys()].map((id) => { const t = textOf(id); return `<li><a href="${eventHref(id, lang)}" data-story="${esc(id)}"><b>${esc(t.title)}</b><span>${esc(t.summary)}</span></a></li>`; }).join('') + '</ul>';
     return;
   }
   const id = pageOpen, ev = findEvent(id), text = textOf(id);
@@ -110,7 +109,7 @@ export function renderPage() {
 }
 /** Open an earthquake's page by id, or the list of stories with ''. */
 export function openPage(ref) {
-  if (ref && !ID.test(ref)) return;
+  if (ref && !isEventId(ref)) return;
   pageOpen = ref;
   renderPage();
   if (!pageDlg.open) pageDlg.showModal();

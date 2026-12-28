@@ -1,4 +1,4 @@
-export const eventPath = (id, lang = 'pt') => `${lang === 'en' ? '/en' : ''}/sismo/${id}`;
+export { eventHref as eventPath } from '../site/js/util.js';
 export const pageAsset = (id) => `/pages/${id.slice(0, 6)}-${parseInt(id.split('-')[1].slice(-4), 16) % 8}.json`;
 
 export function sourceLink(key) {

@@ -19,11 +19,11 @@ const test = base.extend({
           window.dispatchEvent(new Event(online ? 'online' : 'offline'));
         }, value);
       },
-      sendEvent() {
+      sendEvent(magnitude = 3.1) {
         expect(socket, 'The mocked EMSC connection must be open').toBeTruthy();
         socket.send(JSON.stringify({ action: 'create', data: { properties: {
           unid: 'smoke-live', evtype: 'ke', lat: 38.4, lon: -9.2,
-          time: NOW.toISOString(), mag: 3.1, magtype: 'ML', flynn_region: 'Live test earthquake',
+          time: NOW.toISOString(), mag: magnitude, magtype: 'ML', flynn_region: 'Live test earthquake',
         } } }));
       },
     };

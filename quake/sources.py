@@ -55,7 +55,8 @@ def ipma():
     Returns (records, window) where window is the time span the feed covers."""
     out, earliest = [], None
     for area in (3, 7):
-        data = json.loads(fetch(f"https://api.ipma.pt/open-data/observation/seismic/{area}.json", timeout=60) or b"{}")
+        data = json.loads(fetch(f"https://api.ipma.pt/open-data/observation/seismic/{area}.json",
+                                timeout=60, max_bytes=8 * 1024 * 1024) or b"{}")
         rows = data.get("data")
         if not isinstance(rows, list):
             raise RuntimeError(f"IPMA area {area}: unexpected payload")
@@ -101,11 +102,12 @@ def isc(y0, y1, cache_dir=None):
                   includeallmagnitudes="true")
     url = "https://www.isc.ac.uk/fdsnws/event/1/query?" + urllib.parse.urlencode(params)
     path = os.path.join(cache_dir, f"isc-{y0}-{y1}-pt.xml") if cache_dir else None
-    body = fetch(url, path, timeout=900)
+    # QuakeML carries all reported magnitudes and origins for each historical query.
+    body = fetch(url, path, timeout=900, max_bytes=128 * 1024 * 1024)
     if body.strip() and body.rfind(b"quakeml>") < 0:  # cut short in transit: one more try
         if path:
             os.remove(path)
-        body = fetch(url, path, timeout=900)
+        body = fetch(url, path, timeout=900, max_bytes=128 * 1024 * 1024)
         if body.rfind(b"quakeml>") < 0:
             raise RuntimeError(f"ISC {y0}-{y1}: incomplete response")
     if not body.strip():

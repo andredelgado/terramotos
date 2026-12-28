@@ -12,6 +12,9 @@
     "deploy": "npm run build && wrangler deploy",
     "test:ui": "playwright test --ui"
   },
+  "overrides": {
+    "minimatch@10": "11.0.8"
+  },
   "devDependencies": {
     "@fontsource/inter": "5.3.0",
     "@playwright/test": "1.64.1",

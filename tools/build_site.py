@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 import datetime as dt
@@ -31,6 +32,8 @@ def page_assets(source, destination, meta):
         time = dt.datetime(int(year), 1, 1, tzinfo=dt.timezone.utc).timestamp()
         felt, intensity = set(p["felt"]), dict(p["intensity"])
         for i, event_id in enumerate(p["id"]):
+            if not isinstance(event_id, str) or not re.fullmatch(r"[0-9]{8}-[0-9a-f]{4,40}", event_id):
+                raise ValueError(f"Invalid permanent event ID in catalogue year {year}")
             time += p["t"][i]
             events.append({"id": event_id, "t": time, "m": None if p["m"][i] is None else p["m"][i] / 10,
                            "mt": p["mtypes"][p["mt"][i]], "au": p["authors"][p["ma"][i]],

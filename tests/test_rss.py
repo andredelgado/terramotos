@@ -1,4 +1,6 @@
+import csv
 import datetime as dt
+import json
 from email.utils import parsedate_to_datetime
 from html import unescape
 from pathlib import Path
@@ -39,6 +41,55 @@ class FeedTests(unittest.TestCase):
     def export(self):
         self.store.export_site(self.site)
         return ET.parse(self.site / "rss.xml").getroot()
+
+    def test_archive_refuses_invalid_permanent_ids_before_inserting_records(self):
+        folder = Path(self.folder.name) / "archive/ipma"
+        folder.mkdir(parents=True)
+        longest = "20200101-" + "a" * 40
+        good = record(event=longest)
+        path = folder / "2020-01.jsonl"
+        for bad in ['20200101-abcd" onclick="bad()abcd', "../tmp-abcd", longest + "a", "20200101-abcd\n", False]:
+            with self.subTest(bad=bad):
+                path.write_text(json.dumps(good) + "\n" + json.dumps(record("two", event=bad)))
+                with self.assertRaisesRegex(ValueError, "Invalid permanent event ID"):
+                    self.store.import_archive(folder.parent)
+                self.assertTrue(self.store.is_empty())
+        path.write_text(json.dumps(good))
+        self.store.import_archive(folder.parent)
+        self.store.rebuild_dirty()
+        self.assertEqual(self.store.db.execute("SELECT id FROM event").fetchone()[0], longest)
+
+    def test_csv_protects_untrusted_text_and_keeps_numeric_coordinates(self):
+        self.replace("ipma", [record(place='  =SUM(1,2)', mag_type="@x", mag_author="+y", intensity="\t-1")])
+        path = Path(self.folder.name) / "events.csv"
+        self.store.export_csv(path)
+        with path.open(newline="", encoding="utf-8") as f:
+            row = next(csv.DictReader(f))
+        self.assertEqual(row["place"], "'  =SUM(1,2)")
+        self.assertEqual(row["mag_type"], "'@x")
+        self.assertEqual(row["mag_author"], "'+y")
+        self.assertEqual(row["intensity"], "'\t-1")
+        self.assertEqual(row["longitude"], "-28.2")
+
+    def test_extreme_magnitudes_do_not_block_exports_or_hide_valid_source_measurements(self):
+        path = Path(self.folder.name) / "working.sqlite"
+        store = Store(path)
+        try:
+            store.replace("ipma", START, START + 60, [record(mag=1e308, mw=1e308)])
+            store.rebuild_dirty()
+            store.export_site(self.site)
+            self.assertIsNone(store.db.execute("SELECT mag FROM event").fetchone()[0])
+            store.replace("emsc", START, START + 60, [record("two", mag=2.3, mw=2.1)])
+            store.rebuild_dirty()
+            # Emulate a database built by the older merger, then reopen it for export.
+            store.db.execute("UPDATE event SET mag=1e308, mw=1e308")
+        finally:
+            store.close()
+        restored = Store(path)
+        self.addCleanup(restored.close)
+        restored.export_site(self.site)
+        self.assertEqual(tuple(restored.db.execute("SELECT mag, mw FROM event").fetchone()), (2.3, 2.1))
+        self.assertEqual(restored.db.execute("SELECT mag FROM raw WHERE source='ipma'").fetchone()[0], 1e308)
 
     def test_export_limits_and_orders_merged_earthquakes_with_utc_dates(self):
         records = [record(str(i), time=START + 120 * i) for i in range(ITEM_LIMIT + 5)]

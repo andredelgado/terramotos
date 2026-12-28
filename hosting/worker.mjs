@@ -19,7 +19,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.hostname === 'www.terramotos.com' || url.hostname === 'terramotos-portugal.andredelgado.workers.dev') return Response.redirect(SITE_URL + url.pathname + url.search, 301);
-    const match = /^\/(en\/)?sismo\/(\d{8}-[a-f0-9]{4,32})(\.png)?$/.exec(url.pathname);
+    const match = /^\/(en\/)?sismo\/(\d{8}-[a-f0-9]{4,40})(\.png)?$/.exec(url.pathname);
     const lang = url.pathname.startsWith('/en/') ? 'en' : 'pt';
     const html = (body, status = 200) => new Response(request.method === 'HEAD' ? null : body, {
       status, headers: { ...HEADERS, 'Content-Language': lang, 'Cache-Control': status === 200 ? 'public, max-age=300' : 'no-store' },
@@ -32,7 +32,8 @@ export default {
     const id = match[2], image = !!match[3];
     // a preview image is drawn once and then kept at the edge for a day
     const cache = image && request.method === 'GET' ? globalThis.caches?.default : null;
-    const kept = cache && await cache.match(request);
+    const cacheKey = cache && new Request(SITE_URL + url.pathname);
+    const kept = cache && await cache.match(cacheKey);
     if (kept) return kept;
     const missing = () => image ? new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } }) : html(renderError(lang, 404), 404);
     try {
@@ -40,12 +41,12 @@ export default {
       if (response.status === 404) return missing();
       if (!response.ok) throw new Error(`Page data unavailable (${response.status})`);
       const record = (await response.json())[id];
-      if (!record) return missing();
+      if (!record || record.event?.id !== id) return missing();
       if (image) {
         const drawn = new Response(request.method === 'HEAD' ? null : await previewPNG(record.event, lang), {
           headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff',
             'Strict-Transport-Security': HEADERS['Strict-Transport-Security'] } });
-        if (cache) ctx?.waitUntil(cache.put(request, drawn.clone()));
+        if (cache) ctx?.waitUntil(cache.put(cacheKey, drawn.clone()));
         return drawn;
       }
       if (request.method === 'HEAD') return html('');

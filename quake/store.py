@@ -14,6 +14,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sqlite3
 import sys
 import time as _time
@@ -22,6 +23,8 @@ from .regions import NAMES, REGIONS
 from .rss import ITEM_LIMIT, SITE_URL, write_rss
 
 PRECEDENCE = ["ipma", "isc", "emsc", "usgs"]  # earlier wins for location and magnitude
+EVENT_ID = re.compile(r"[0-9]{8}-[0-9a-f]{4,40}")
+MAX_ABS_MAGNITUDE = 10
 SOURCE_BITS = {"ipma": 1, "isc": 2, "emsc": 4, "usgs": 8}
 IPMA_AUTHORS = {"IPMA", "LIS", "INMG"}  # IPMA, and its codes in the ISC Bulletin
 MATCH_SECONDS = 30
@@ -78,7 +81,14 @@ class Store:
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
-        self.dirty = []  # (t0, t1) windows whose events must be rebuilt
+        # A pre-existing working database can still contain an out-of-range
+        # merged measurement. Recompute affected events from the raw records.
+        invalid = self.db.execute(
+            "SELECT time FROM event WHERE mag NOT BETWEEN ? AND ? OR mw NOT BETWEEN ? AND ?",
+            (-MAX_ABS_MAGNITUDE, MAX_ABS_MAGNITUDE) * 2)
+        self.dirty = [(row["time"], row["time"] + 1) for row in invalid]
+        if self.dirty:
+            self.rebuild_dirty()
 
     def close(self):
         self.db.commit()
@@ -181,7 +191,9 @@ class Store:
                             continue
                         rec = json.loads(line)
                         raws.append((source, rec["sid"], *[rec.get(k) for k in FIELDS], now))
-                        if rec.get("event"):
+                        if rec.get("event") is not None:
+                            if not isinstance(rec["event"], str) or not EVENT_ID.fullmatch(rec["event"]):
+                                raise ValueError(f"Invalid permanent event ID in {source}/{name}")
                             links.append((source, rec["sid"], rec["event"]))
         if not raws:
             return 0
@@ -308,10 +320,18 @@ class Store:
                 ids = ";".join(f"{x['source']}:{x['sid']}" for x in self.db.execute(
                     "SELECT source, sid FROM link WHERE event=? ORDER BY source", (r["id"],)))
                 t = dt.datetime.fromtimestamp(r["time"], dt.timezone.utc)
-                w.writerow([r["id"], t.strftime("%Y-%m-%dT%H:%M:%S.") + f"{t.microsecond // 1000:03d}Z",
-                            round(r["lat"], 4), round(r["lon"], 4), _num(r["depth"]), _num(r["mag"], 2),
-                            r["mag_type"] or "", r["mag_author"] or "", _num(r["mw"], 2), r["region"], r["place"] or "",
-                            r["intensity"] or "", "" if r["felt"] is None else r["felt"], r["sources"], ids])
+                row = [r["id"], t.strftime("%Y-%m-%dT%H:%M:%S.") + f"{t.microsecond // 1000:03d}Z",
+                       round(r["lat"], 4), round(r["lon"], 4), _num(r["depth"]), _num(r["mag"], 2),
+                       r["mag_type"] or "", r["mag_author"] or "", _num(r["mw"], 2), r["region"], r["place"] or "",
+                       r["intensity"] or "", "" if r["felt"] is None else r["felt"], r["sources"], ids]
+                w.writerow(_csv_cell(value) for value in row)
+
+
+def _csv_cell(value):
+    if isinstance(value, str) and (value.startswith(("\t", "\r", "\n")) or
+                                   value.lstrip().startswith(("=", "+", "-", "@", "＝", "＋", "－", "＠"))):
+        return "'" + value
+    return value
 
 
 def _num(x, nd=1):
@@ -361,11 +381,16 @@ def cluster(rows):
     return groups
 
 
+def _valid_magnitude(value):
+    return isinstance(value, (int, float)) and -MAX_ABS_MAGNITUDE <= value <= MAX_ABS_MAGNITUDE
+
+
 def build_event(eid, members):
     """One event row from a group; members are in precedence order (first = primary)."""
     p = members[0]
     first = lambda key: next((m[key] for m in members if m[key] not in (None, "")), None)
-    with_mag = [m for m in members if m["mag"] is not None]
+    with_mag = [m for m in members if _valid_magnitude(m["mag"])]
+    mw = next((m["mw"] for m in members if _valid_magnitude(m["mw"])), None)
     # magnitude: IPMA's own, else a moment magnitude, else the highest-precedence source's
     mag_from = (next((m for m in with_mag if (m["mag_author"] or "").upper() in IPMA_AUTHORS), None)
                 or next((m for m in with_mag if (m["mag_type"] or "").lower().startswith("mw")), None)
@@ -382,7 +407,7 @@ def build_event(eid, members):
             break
     return (eid, p["time"], p["lat"], p["lon"], first("depth"),
             mag_from["mag"] if mag_from else None, mag_from["mag_type"] if mag_from else None,
-            mag_from["mag_author"] if mag_from else None, first("mw"), p["region"], first("place") or "",
+            mag_from["mag_author"] if mag_from else None, mw, p["region"], first("place") or "",
             first("intensity"), first("felt"), ";".join(sources), link)
 
 

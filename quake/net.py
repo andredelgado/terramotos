@@ -8,20 +8,39 @@ import urllib.request
 USER_AGENT = "portugal-quake-catalogue/3.0 (python-urllib)"
 
 
-def fetch(url, cache_path=None, timeout=300, tries=5):
+class _CatalogueRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirect = super().redirect_request(req, fp, code, msg, headers, newurl)
+        # The default handler drains the old response with an unbounded read.
+        # Its connection is discarded anyway; follow only the Location header.
+        fp.close()
+        return redirect
+
+
+def _read_limited(stream, max_bytes):
+    body = stream.read(max_bytes + 1)
+    if len(body) > max_bytes:
+        raise ValueError(f"Catalogue response exceeds {max_bytes} bytes")
+    return body
+
+
+def fetch(url, cache_path=None, timeout=300, tries=5, *, max_bytes=32 * 1024 * 1024):
     """GET url and return the body as bytes; b"" when the service says there is no data.
 
     With cache_path, a cached copy is returned if present, and a fresh download is saved.
     """
     if cache_path and os.path.exists(cache_path):
         with open(cache_path, "rb") as f:
-            return f.read()
+            return _read_limited(f, max_bytes)
+    opener = urllib.request.build_opener(_CatalogueRedirects)
     delay = 10
     for attempt in range(1, tries + 1):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                body = b"" if r.status == 204 else r.read()
+            with opener.open(req, timeout=timeout) as r:
+                body = b"" if r.status == 204 else _read_limited(r, max_bytes)
+                if getattr(r, "length", None):
+                    raise ConnectionError("Incomplete catalogue response")
             break
         except urllib.error.HTTPError as e:
             if e.code in (204, 404):  # FDSN services answer "no events" with either

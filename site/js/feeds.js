@@ -7,7 +7,7 @@ import { ago, fmtDate, fmtTime, L } from './i18n.js';
 import { updateLatest } from './latest.js';
 import { S } from './state.js';
 import { applyCounts, CHUNKS, E, IPMA, LIVE, rebuild, regionOf } from './store.js';
-import { assetURL, hashId } from './util.js';
+import { assetURL, catalogueMagnitude, hashId } from './util.js';
 
 let ipmaAt = 0, emscAt = 0, ipmaFailed = false; // successful data receipts, rather than connection times
 let liveOn = false;
@@ -67,7 +67,7 @@ function handleLive(raw) {
   if (!LIVE.has(unid)) { S.flashId = id; setTimeout(() => { if (S.flashId === id) { S.flashId = null; updateLatest(); } }, 12000); }
   const place = String(p.flynn_region || '').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
   LIVE.set(unid, {
-    id, t, m: p.mag == null ? NaN : Number(p.mag), mt: String(p.magtype || '').toUpperCase(), au: p.auth || 'EMSC',
+    id, t, m: p.mag == null ? NaN : catalogueMagnitude(Number(p.mag)), mt: String(p.magtype || '').toUpperCase(), au: p.auth || 'EMSC',
     r, d: p.depth == null ? null : Math.round(Number(p.depth)), lat, lon, place, s: 4, k: 'e:' + unid,
     felt: false, inten: null, live: true, seed: hashId(id),
   });
@@ -97,7 +97,7 @@ export function loadIpma() {
         const mt = String(d.magType || '').trim().toUpperCase();
         const id = 'ipma-' + sid;
         seen.set(sid, {
-          id, t, m: hasMag ? m : NaN, mt: mt && !mt.startsWith('M') ? 'M' + mt : mt, au: 'IPMA',
+          id, t, m: hasMag ? catalogueMagnitude(m) : NaN, mt: mt && !mt.startsWith('M') ? 'M' + mt : mt, au: 'IPMA',
           r, d: d.depth == null ? null : Math.round(Number(d.depth)), lat, lon,
           place: String(d.obsRegion || '').replace(/\s+/g, ' ').trim(), s: 1, k: '',
           felt: !!d.sensed, inten: d.degree || null, live: false, seed: hashId(id),
