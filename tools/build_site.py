@@ -12,7 +12,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
-from site_archive import CHROME, LANGS, browse_links, home_path, stamp, write_archive, write_landings
+from site_archive import CHROME, LANGS, TODAY, browse_links, home_path, stamp, write_archive, write_landings
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE_URL = "https://terramotos.com"
@@ -98,7 +98,7 @@ def build(source, destination):
     events, stories = page_assets(source, destination, meta)
     payload = {"template": index, "origin": SITE_URL, "total": len(events), "firstYear": stamp(events[0]).year,
                "recent": events[-6:][::-1], "stories": stories, "generated": meta.get("generated"),
-               "navigation": {lang: browse_links(lang) for lang in LANGS}}
+               "today": TODAY, "navigation": {lang: browse_links(lang, today=False) for lang in LANGS}}
     homes = subprocess.run(["node", str(ROOT / "tools/render_home.mjs")], input=json.dumps(payload),
                            stdout=subprocess.PIPE, text=True, check=True)
     for lang, html in json.loads(homes.stdout).items():

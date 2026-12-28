@@ -43,7 +43,7 @@ def stamp(event):
     return dt.datetime.fromtimestamp(event["t"], dt.timezone.utc)
 
 
-def event_label(lang, event):
+def event_label(lang, event, inline=False):
     """One row, written like the nearby earthquakes on an earthquake's page."""
     when = stamp(event)
     month = MONTHS[lang][when.month - 1]
@@ -57,7 +57,8 @@ def event_label(lang, event):
         mag = f'M {event["m"]:.1f}'
         if lang == "pt":
             mag = mag.replace(".", ",")
-    return f'<b>{mag}</b> · {date} · {when:%H:%M} UTC<span>{escape(place)}</span>'
+    location = f" · {escape(place)}" if inline else f"<span>{escape(place)}</span>"
+    return f'<b>{mag}</b> · {date} · {when:%H:%M} UTC{location}'
 
 
 def event_list(lang, events):
@@ -78,13 +79,17 @@ REGIONS = {
 }
 
 
+TODAY = {"pt": ("/sismos/hoje/", "Sismos hoje em Portugal"),
+         "en": ("/en/earthquakes/today/", "Earthquakes in Portugal today")}
+
+
 def method_path(lang):
     return "/metodologia/" if lang == "pt" else "/en/methodology/"
 
 
-def browse_links(lang, archive=True):
+def browse_links(lang, archive=True, today=True):
     pt = lang == "pt"
-    links = [*([(archive_path(lang), "Arquivo por ano" if pt else "Browse by year")] if archive else []),
+    links = [*([TODAY[lang]] if today else []), *([(archive_path(lang), "Arquivo por ano" if pt else "Browse by year")] if archive else []),
              *[(path, label) for label, _, path in REGIONS[lang]],
              (method_path(lang), "Dados e metodologia" if pt else "Data and methodology")]
     return '<nav>' + "".join(f'<a href="{path}">{label}</a>' for path, label in links) + '</nav>'
@@ -185,6 +190,27 @@ def write_archive(destination, events, stories, origin):
     return paths
 
 
+def activity_summary(lang, events, snapshot):
+    """Count calendar-day and rolling activity at the same UTC cutoff."""
+    floor = snapshot - dt.timedelta(days=1)
+    window = [e for e in events if floor < stamp(e) <= snapshot]
+    today = sum(stamp(e).date() == snapshot.date() for e in window)
+    pt = lang == "pt"
+    def count(n):
+        if pt:
+            return "1 sismo" if n == 1 else f"{n} sismos"
+        return "1 earthquake" if n == 1 else f"{n} earthquakes"
+    summary = (f"Hoje, até às {snapshot:%H:%M} UTC, o catálogo registou {count(today)}. "
+               f"Nas últimas 24 horas, registou {count(len(window))}." if pt else
+               f"As of {snapshot:%H:%M} UTC, the catalogue shows {count(today)} today "
+               f"and {count(len(window))} in the last 24 hours.")
+    strongest = max((e for e in window if e["m"] is not None), key=lambda e: e["m"], default=None)
+    if strongest:
+        summary += " " + ("Maior magnitude nas últimas 24 horas" if pt else "Largest magnitude in the last 24 hours")
+        summary += f' · <a href="{event_path(lang, strongest["id"])}">{event_label(lang, strongest, inline=True)}</a>'
+    return f'<p>{summary}</p>', window
+
+
 def write_landings(destination, events, generated, origin):
     prepare(events)
     paths = []
@@ -202,6 +228,17 @@ def write_landings(destination, events, generated, origin):
         pt = lang == "pt"
         other = "en" if pt else "pt"
         nav = browse_links(lang)
+        path, title = TODAY[lang]
+        summary, window = activity_summary(lang, reversed(events), snapshot)
+        desc = ("Consulte a hora, a magnitude e a localização dos sismos no continente, nos Açores e na Madeira. Os dados preliminares podem mudar." if pt else
+                "See earthquake times, magnitudes and locations in mainland Portugal, the Azores and Madeira. Preliminary reports may change.")
+        heading = "Últimas 24 horas" if pt else "Last 24 hours"
+        map_label = "Ver no mapa" if pt else "View on map"
+        body = (summary + f'<p><a href="{home_path(lang)}#v=map&amp;period=24h">{map_label}</a></p>'
+                + f'<h2>{heading}</h2><ul class="events">{event_list(lang, window)}</ul>' + browse_links(lang, today=False))
+        write_page(destination, origin, lang, path, TODAY[other][0], title, desc, body,
+                   kicker=f"{snapshot:%Y-%m-%d} · UTC")
+        paths.append(path)
         for r, (_, title, path) in enumerate(REGIONS[lang]):
             group = regional[r]
             dates = [stamp(e).date() for e in group]
@@ -219,7 +256,8 @@ def write_landings(destination, events, generated, origin):
             else:
                 total = "1 record" if len(group) == 1 else f"{len(group)} records"
                 desc = f"{title}, including nearby waters. Browse the catalogue ({total}) and compare activity across two 30-day periods."
-            body = (f'<p><a href="{home_path(lang)}#v=map&amp;period=30d&amp;r={r}">'
+            summary, _ = activity_summary(lang, group, snapshot)
+            body = (f'<p class="meta">{snapshot:%Y-%m-%d} · UTC</p>' + summary + f'<p><a href="{home_path(lang)}#v=map&amp;period=30d&amp;r={r}">'
                     + ("Ver os últimos 30 dias no mapa" if pt else "See the last 30 days on the map")
                     + '</a></p><h2>' + ("Comparação de dois períodos de 30 dias" if pt else "Two 30-day periods compared")
                     + '</h2><p>' + comparison + '</p><h2>' + ("Últimos registos" if pt else "Latest records")

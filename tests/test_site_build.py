@@ -1,5 +1,6 @@
 from pathlib import Path
 from html.parser import HTMLParser
+import datetime as dt
 import json
 import re
 import sys
@@ -47,6 +48,15 @@ class SiteBuildTests(unittest.TestCase):
 <link>https://terramotos.com/</link><atom:link href="https://terramotos.com/rss.xml"/>
 <item><link>https://terramotos.com/sismo/20200101-abcd</link><guid isPermaLink="true">https://terramotos.com/sismo/20200101-abcd</guid></item></channel></rss>''', encoding="utf-8")
 
+    def test_daily_window_uses_utc_snapshot_and_excludes_future_reports(self):
+        snapshot = dt.datetime(2026, 12, 28, 1, tzinfo=dt.timezone.utc)
+        events = [dict(t=snapshot.timestamp() + offset, m=None) for offset in (1, 0, -3600, -3601, -86400)]
+        summary, window = site_archive.activity_summary("en", events, snapshot)
+        self.assertEqual(window, events[1:4])
+        self.assertIn("2 earthquakes today and 3 earthquakes", summary)
+        self.assertNotIn("Largest", summary)
+        self.assertIn("0 sismos", site_archive.activity_summary("pt", [], snapshot)[0])
+
     def test_build_prepares_pages_and_sitemaps_without_changing_source_or_feed(self):
         source_index = (self.source / "index.html").read_bytes()
         count, assets = build_site.build(self.source, self.output)
@@ -64,6 +74,13 @@ class SiteBuildTests(unittest.TestCase):
             self.assertIn('<span id="count">1</span>', html)
             self.assertIn(method, Anchors(page).hrefs)
             self.assertIn(region, Anchors(page).hrefs)
+            path, title = site_archive.TODAY[lang]
+            self.assertIn(path, Anchors(page).hrefs)
+            daily = (self.output / path.strip("/") / "index.html").read_text()
+            self.assertIn(f"<h1>{title}</h1>", daily)
+            self.assertIn(f'rel="canonical" href="{build_site.SITE_URL}{path}"', daily)
+            self.assertIn(build_site.SITE_URL + path, (self.output / "sitemap-archive.xml").read_text())
+            self.assertIn("period=24h", daily)
             method_html = (self.output / method.strip("/") / "index.html").read_text()
             data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', method_html)[1])
             self.assertEqual(data["@type"], "Dataset")
